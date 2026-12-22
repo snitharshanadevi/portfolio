@@ -1,13 +1,40 @@
+import { useRef } from 'react';
 import { ArrowUpRight, Globe, Mail, Phone, Terminal } from 'lucide-react';
 import { PROFILE } from '../data/portfolio';
+import { gsap, useGSAP } from '../lib/gsap';
 
 export function ContactFooter() {
+  const footerRef = useRef<HTMLElement>(null);
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.from('.footer-card', {
+          y: 30,
+          scale: 0.97,
+          opacity: 0,
+          duration: 0.7,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: footerRef.current,
+            start: 'top 85%',
+            once: true,
+          },
+        });
+      });
+    },
+    { scope: footerRef }
+  );
+
   return (
     <footer
       id="contact"
+      ref={footerRef}
       className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14"
     >
-      <div className="flex flex-col justify-between gap-8 rounded-3xl bg-gradient-to-br from-[#1E1B4B] via-[#312E81] to-[#4F46E5] p-8 text-white shadow-lg sm:flex-row sm:items-end sm:p-10">
+      <div className="footer-card flex flex-col justify-between gap-8 rounded-3xl bg-gradient-to-br from-[#1E1B4B] via-[#312E81] to-[#4F46E5] p-8 text-white shadow-lg sm:flex-row sm:items-end sm:p-10">
         <div>
           <p className="text-xs font-semibold tracking-widest text-indigo-200 uppercase">
             Get in Touch

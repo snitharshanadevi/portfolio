@@ -39,3 +39,11 @@
     color: #111315 !important;
   }
 }
+
+.hero-stagger,
+.project-row-item,
+.exp-card,
+.footer-card {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}

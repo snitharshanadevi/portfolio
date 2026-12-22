@@ -11,15 +11,16 @@ export function ExperienceTimeline() {
       const mm = gsap.matchMedia();
       mm.add('(prefers-reduced-motion: no-preference)', () => {
         gsap.from('.exp-card', {
-          y: 20,
+          y: 32,
+          scale: 0.98,
           opacity: 0,
-          duration: 0.6,
-          stagger: 0.1,
+          duration: 0.7,
+          stagger: 0.14,
           ease: 'power3.out',
           clearProps: 'transform,opacity',
           scrollTrigger: {
             trigger: containerRef.current,
-            start: 'top 80%',
+            start: 'top 78%',
             once: true,
           },
         });

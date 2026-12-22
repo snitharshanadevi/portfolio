@@ -16,6 +16,7 @@ export interface ProjectItem {
   stack: string[];
   accentBg: string;
   accentText: string;
+  images: string[];
 }
 
 export interface SkillItem {
@@ -107,6 +108,12 @@ export const PROJECTS: ProjectItem[] = [
     stack: ['React.js', 'TypeScript', 'REST APIs', 'ASP.NET Core Web API'],
     accentBg: 'bg-indigo-50',
     accentText: 'text-indigo-700',
+    images: [
+      '/images/erp/Screenshot 2026-12-21 175501.png',
+      '/images/erp/Screenshot 2026-12-21 175538.png',
+      '/images/erp/Screenshot 2026-12-21 175639.png',
+      '/images/erp/Screenshot 2026-12-21 175733.png',
+    ],
   },
   {
     id: 'aavera-fashion',
@@ -133,6 +140,7 @@ export const PROJECTS: ProjectItem[] = [
     stack: ['React.js', 'TypeScript', 'Vite', 'Tailwind CSS', 'GSAP'],
     accentBg: 'bg-slate-100',
     accentText: 'text-slate-800',
+    images: [],
   },
   {
     id: 'aurevya-jewellery',
@@ -159,6 +167,12 @@ export const PROJECTS: ProjectItem[] = [
     stack: ['React.js', 'TypeScript', 'Vite', 'CSS'],
     accentBg: 'bg-amber-50',
     accentText: 'text-amber-800',
+    images: [
+      '/images/jweles-ecomemrce/Screenshot 2026-12-22 094135.png',
+      '/images/jweles-ecomemrce/Screenshot 2026-12-22 094224.png',
+      '/images/jweles-ecomemrce/Screenshot 2026-12-22 094256.png',
+      '/images/jweles-ecomemrce/Screenshot 2026-12-22 094413.png',
+    ],
   },
   {
     id: 'artisan-bakery',
@@ -184,5 +198,11 @@ export const PROJECTS: ProjectItem[] = [
     stack: ['React.js', 'TypeScript', 'CSS'],
     accentBg: 'bg-stone-100',
     accentText: 'text-stone-800',
+    images: [
+      '/images/bakery/Screenshot 2026-12-22 102317.png',
+      '/images/bakery/Screenshot 2026-12-22 102359.png',
+      '/images/bakery/Screenshot 2026-12-22 102446.png',
+      '/images/bakery/Screenshot 2026-12-22 102518.png',
+    ],
   },
 ];

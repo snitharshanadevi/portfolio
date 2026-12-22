@@ -91,6 +91,29 @@ export function ProjectDrawer({ project, onClose, onNext }: ProjectDrawerProps) 
           </div>
 
           <div className="mt-7 space-y-6">
+            {project.images.length > 0 && (
+              <div>
+                <h3 className="text-xs font-semibold tracking-wider text-[#525866] uppercase">
+                  Project Screenshots
+                </h3>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {project.images.map((src, idx) => (
+                    <div
+                      key={src}
+                      className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F8F9FA]"
+                    >
+                      <img
+                        src={src}
+                        alt={`${project.title} screenshot ${idx + 1}`}
+                        className="h-36 w-full object-cover object-top transition-transform duration-300 hover:scale-105"
+                        loading="lazy"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div>
               <h3 className="text-xs font-semibold tracking-wider text-[#525866] uppercase">
                 Problem

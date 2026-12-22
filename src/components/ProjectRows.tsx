@@ -173,16 +173,30 @@ export function ProjectRows({
               onMouseLeave={handleRowLeave}
               className="project-row-item group flex w-full cursor-pointer flex-col gap-3 py-6 text-left transition-colors hover:bg-white/80 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-7"
             >
-              <div className="flex items-baseline gap-4 sm:gap-6">
-                <span
-                  className={`rounded-md px-2 py-0.5 font-mono text-xs font-semibold ${project.accentBg} ${project.accentText}`}
-                >
-                  {project.index}
-                </span>
+              <div className="flex items-center gap-4 sm:gap-5">
+                {project.images.length > 0 ? (
+                  <img
+                    src={project.images[0]}
+                    alt={project.title}
+                    className="hidden h-16 w-24 shrink-0 rounded-xl border border-[#E5E7EB] object-cover object-top shadow-xs sm:block"
+                    loading="lazy"
+                  />
+                ) : (
+                  <span
+                    className={`rounded-lg px-2.5 py-1 font-mono text-xs font-semibold ${project.accentBg} ${project.accentText}`}
+                  >
+                    {project.index}
+                  </span>
+                )}
                 <div>
-                  <h3 className="font-display text-xl font-semibold text-[#111315] transition-all duration-200 group-hover:translate-x-1 group-hover:text-[#4F46E5] sm:text-2xl">
-                    {project.title}
-                  </h3>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-[#4F46E5]">
+                      {project.index}
+                    </span>
+                    <h3 className="font-display text-xl font-semibold text-[#111315] transition-all duration-200 group-hover:translate-x-1 group-hover:text-[#4F46E5] sm:text-2xl">
+                      {project.title}
+                    </h3>
+                  </div>
                   <p className="mt-1 max-w-xl text-sm text-[#525866]">{summary}</p>
                 </div>
               </div>
@@ -216,14 +230,24 @@ export function ProjectRows({
       >
         {hoveredProject && (
           <div>
-            <div
-              className={`mb-3 flex h-24 items-center justify-between rounded-xl px-4 ${hoveredProject.accentBg}`}
-            >
-              <span className={`font-display text-xs font-bold uppercase ${hoveredProject.accentText}`}>
-                {hoveredProject.category}
-              </span>
-              <span className="font-mono text-xs text-[#525866]">{hoveredProject.year}</span>
-            </div>
+            {hoveredProject.images.length > 0 ? (
+              <div className="mb-3 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F8F9FA]">
+                <img
+                  src={hoveredProject.images[0]}
+                  alt={hoveredProject.title}
+                  className="h-36 w-full object-cover object-top"
+                />
+              </div>
+            ) : (
+              <div
+                className={`mb-3 flex h-24 items-center justify-between rounded-xl px-4 ${hoveredProject.accentBg}`}
+              >
+                <span className={`font-display text-xs font-bold uppercase ${hoveredProject.accentText}`}>
+                  {hoveredProject.category}
+                </span>
+                <span className="font-mono text-xs text-[#525866]">{hoveredProject.year}</span>
+              </div>
+            )}
             <p className="font-display text-sm font-semibold text-[#111315]">
               {hoveredProject.title}
             </p>
