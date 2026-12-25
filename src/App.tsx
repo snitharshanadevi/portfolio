@@ -1,125 +1,40 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
-import { Upload } from 'lucide-react';
+import { ArrowDownRight, Menu, Upload, X } from 'lucide-react';
+import {
+  DISTORTION_MODES,
+  FRAGMENT_SHADER,
+  VERTEX_SHADER,
+  type DistortionMode,
+} from './banner/shaders';
+import { ProjectCard } from './components/ProjectCard';
+import { SectionHeader } from './components/SectionHeader';
+import { ACHIEVEMENT, EDUCATION } from './data/education';
+import { EXPERIENCE } from './data/experience';
+import { NAV_LINKS, PROFILE } from './data/profile';
+import { PROJECTS } from './data/projects';
+import { SKILL_GROUPS } from './data/skills';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
-type DistortionMode = 0 | 1 | 2;
-
-const VERTEX_SHADER = `
-  attribute vec2 a_position;
-  varying vec2 v_uv;
-  void main() {
-    v_uv = a_position * 0.5 + 0.5;
-    v_uv.y = 1.0 - v_uv.y;
-    gl_Position = vec4(a_position, 0.0, 1.0);
-  }
-`;
-
-const FRAGMENT_SHADER = `
-  precision highp float;
-
-  varying vec2 v_uv;
-
-  uniform sampler2D u_texture;
-  uniform vec2 u_resolution;
-  uniform vec2 u_texResolution;
-  uniform vec2 u_mouse;
-  uniform float u_hover;
-  uniform float u_radius;
-  uniform float u_strength;
-  uniform float u_time;
-  uniform int u_mode;
-
-  vec2 coverUV(vec2 uv, vec2 res, vec2 texRes) {
-    vec2 s = res;
-    vec2 i = texRes;
-    float rs = s.x / s.y;
-    float ri = i.x / i.y;
-    vec2 newSize = rs < ri ? vec2(i.x * s.y / i.y, s.y) : vec2(s.x, i.y * s.x / i.x);
-    vec2 offset = (rs < ri ? vec2((newSize.x - s.x) / 2.0, 0.0) : vec2(0.0, (newSize.y - s.y) / 2.0)) / newSize;
-    return uv * s / newSize + offset;
-  }
-
-  void main() {
-    float aspect = u_resolution.x / u_resolution.y;
-    vec2 uv = v_uv;
-    vec2 dir = uv - u_mouse;
-    vec2 aspectDir = vec2(dir.x * aspect, dir.y);
-    float dist = length(aspectDir);
-
-    vec2 distortedUV = uv;
-    float highlight = 0.0;
-    float shadow = 0.0;
-    float chromShift = 0.0;
-
-    if (u_hover > 0.001) {
-      float r = max(0.001, u_radius);
-      float t = clamp(1.0 - dist / r, 0.0, 1.0);
-      float smoothFalloff = t * t * (3.0 - 2.0 * t);
-
-      if (u_mode == 0) {
-        float pinch = pow(smoothFalloff, 1.35) * u_strength * u_hover;
-        float swirl = sin(u_time * 2.0 + dist * 16.0) * 0.015 * smoothFalloff * u_hover;
-        vec2 tangent = vec2(-aspectDir.y, aspectDir.x);
-
-        vec2 offset = (dir * pinch * 0.95) + (tangent / vec2(aspect, 1.0)) * swirl;
-        distortedUV = uv + offset;
-
-        float rim = smoothstep(0.05, 0.28, t) * (1.0 - smoothstep(0.28, 0.65, t));
-        float lightDot = dot(normalize(aspectDir + 0.0001), normalize(vec2(-0.6, -0.8)));
-        highlight = rim * max(0.0, lightDot) * 0.22 * u_hover;
-        shadow = pow(smoothFalloff, 2.6) * 0.08 * u_hover;
-        chromShift = rim * 0.0035 * u_strength * u_hover;
-
-      } else if (u_mode == 1) {
-        float bulge = pow(smoothFalloff, 1.2) * u_strength * 0.85 * u_hover;
-        distortedUV = uv - dir * bulge;
-
-        float domeLight = dot(normalize(aspectDir + 0.0001), normalize(vec2(0.5, 0.7)));
-        highlight = smoothFalloff * (1.0 - smoothFalloff) * 4.0 * max(0.0, domeLight) * 0.2 * u_hover;
-        chromShift = smoothFalloff * 0.0028 * u_strength * u_hover;
-
-      } else {
-        float wave = sin(dist * 42.0 - u_time * 5.2);
-        float amp = wave * smoothFalloff * u_strength * 0.032 * u_hover;
-        vec2 radial = normalize(aspectDir + 0.0001) / vec2(aspect, 1.0);
-        distortedUV = uv + radial * amp;
-
-        highlight = max(0.0, wave) * smoothFalloff * 0.14 * u_hover;
-        shadow = max(0.0, -wave) * smoothFalloff * 0.05 * u_hover;
-        chromShift = abs(wave) * smoothFalloff * 0.0022 * u_strength * u_hover;
-      }
-    }
-
-    vec2 sampleUV = coverUV(distortedUV, u_resolution, u_texResolution);
-
-    vec2 shiftVec = normalize(aspectDir + 0.0001) * chromShift;
-    float rCol = texture2D(u_texture, clamp(sampleUV + shiftVec, 0.0, 1.0)).r;
-    float gCol = texture2D(u_texture, clamp(sampleUV, 0.0, 1.0)).g;
-    float bCol = texture2D(u_texture, clamp(sampleUV - shiftVec, 0.0, 1.0)).b;
-
-    vec3 color = vec3(rCol, gCol, bCol);
-    color = color - vec3(shadow) + vec3(highlight);
-
-    gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
-  }
-`;
-
 export function App() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const personRef = useRef<HTMLImageElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const heroSectionRef = useRef<HTMLElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [mode, setMode] = useState<DistortionMode>(0);
   const [radius, setRadius] = useState(0.28);
   const [strength, setStrength] = useState(0.72);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
-  const stateRef = useRef({
+  const shaderStateRef = useRef({
     mode: 0 as DistortionMode,
     radius: 0.28,
     strength: 0.72,
@@ -133,29 +48,60 @@ export function App() {
     uploadTexture: null as ((src: TexImageSource, w: number, h: number) => void) | null,
   });
 
+  const aboutWords = useMemo(() => PROFILE.aboutStatement.split(' '), []);
+  const currentYear = useMemo(() => new Date().getFullYear(), []);
+
   useEffect(() => {
-    stateRef.current.mode = mode;
+    shaderStateRef.current.mode = mode;
   }, [mode]);
 
   useEffect(() => {
-    stateRef.current.radius = radius;
+    shaderStateRef.current.radius = radius;
   }, [radius]);
 
   useEffect(() => {
-    stateRef.current.strength = strength;
+    shaderStateRef.current.strength = strength;
   }, [strength]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
-    window.setTimeout(() => setToastMsg(null), 2200);
-  };
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
+    }, 2400);
+  }, []);
 
-  // WebGL setup & render loop
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Track scroll position for header backdrop & bottom border (> 40px)
+  useEffect(() => {
+    const onScroll = () => {
+      setIsScrolled(window.scrollY > 40);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // WebGL interactive wave-distortion canvas
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const heroEl = heroSectionRef.current;
+    if (!canvas || !heroEl) return;
+
     const gl = canvas.getContext('webgl', { antialias: true, alpha: false });
     if (!gl) return;
+
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const compileShader = (type: number, source: string) => {
       const shader = gl.createShader(type);
@@ -188,6 +134,7 @@ export function App() {
       new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
       gl.STATIC_DRAW
     );
+
     const aPosition = gl.getAttribLocation(program, 'a_position');
     gl.enableVertexAttribArray(aPosition);
     gl.vertexAttribPointer(aPosition, 2, gl.FLOAT, false, 0, 0);
@@ -211,20 +158,36 @@ export function App() {
     let texW = 1920;
     let texH = 1080;
 
+    const drawStaticFrame = () => {
+      gl.uniform2f(uResolution, canvas.width, canvas.height);
+      gl.uniform2f(uTexResolution, texW, texH);
+      gl.uniform2f(uMouse, 0.5, 0.5);
+      gl.uniform1f(uHover, 0);
+      gl.uniform1f(uRadius, shaderStateRef.current.radius);
+      gl.uniform1f(uStrength, shaderStateRef.current.strength);
+      gl.uniform1f(uTime, 0);
+      gl.uniform1i(uMode, shaderStateRef.current.mode);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    };
+
     const uploadTextureSource = (source: TexImageSource, width: number, height: number) => {
       texW = width;
       texH = height;
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      if (prefersReducedMotion) {
+        drawStaticFrame();
+      }
     };
-    stateRef.current.uploadTexture = uploadTextureSource;
+    shaderStateRef.current.uploadTexture = uploadTextureSource;
 
+    // Clean initial neutral canvas before image loads
     const fallback = document.createElement('canvas');
-    fallback.width = 1920;
-    fallback.height = 1080;
+    fallback.width = 16;
+    fallback.height = 9;
     const fCtx = fallback.getContext('2d');
     if (fCtx) {
-      fCtx.fillStyle = '#fcfcfd';
+      fCtx.fillStyle = '#fafafa';
       fCtx.fillRect(0, 0, fallback.width, fallback.height);
     }
     uploadTextureSource(fallback, fallback.width, fallback.height);
@@ -233,35 +196,46 @@ export function App() {
     bannerImg.onload = () => {
       uploadTextureSource(bannerImg, bannerImg.naturalWidth, bannerImg.naturalHeight);
     };
-    bannerImg.src = '/images/self/banner.png';
+    bannerImg.src = PROFILE.bannerImage;
 
     const resize = () => {
+      const rect = heroEl.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = Math.floor(window.innerWidth * dpr);
-      const height = Math.floor(window.innerHeight * dpr);
+      const width = Math.max(1, Math.floor(rect.width * dpr));
+      const height = Math.max(1, Math.floor(rect.height * dpr));
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
+      if (prefersReducedMotion) {
+        drawStaticFrame();
+      }
     };
+
     window.addEventListener('resize', resize);
     resize();
 
     const handlePointerMove = (clientX: number, clientY: number) => {
-      const s = stateRef.current;
-      s.targetX = clientX / window.innerWidth;
-      s.targetY = clientY / window.innerHeight;
+      if (prefersReducedMotion) return;
+      const rect = heroEl.getBoundingClientRect();
+      const s = shaderStateRef.current;
+      s.targetX = (clientX - rect.left) / Math.max(1, rect.width);
+      s.targetY = (clientY - rect.top) / Math.max(1, rect.height);
       s.targetHover = 1.0;
-      if (s.idleTimer) window.clearTimeout(s.idleTimer);
+
+      if (s.idleTimer !== null) {
+        window.clearTimeout(s.idleTimer);
+      }
       s.idleTimer = window.setTimeout(() => {
         s.targetHover = 0.0;
+        s.idleTimer = null;
       }, 1200);
     };
 
     const onMouseMove = (e: MouseEvent) => handlePointerMove(e.clientX, e.clientY);
     const onMouseLeave = () => {
-      stateRef.current.targetHover = 0.0;
+      shaderStateRef.current.targetHover = 0.0;
     };
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches[0]) handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
@@ -270,322 +244,799 @@ export function App() {
       if (e.touches[0]) handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
     };
     const onTouchEnd = () => {
-      stateRef.current.targetHover = 0.0;
+      shaderStateRef.current.targetHover = 0.0;
     };
 
-    canvas.addEventListener('mousemove', onMouseMove);
-    canvas.addEventListener('mouseleave', onMouseLeave);
-    canvas.addEventListener('touchstart', onTouchStart, { passive: true });
-    canvas.addEventListener('touchmove', onTouchMove, { passive: true });
-    canvas.addEventListener('touchend', onTouchEnd);
+    heroEl.addEventListener('mousemove', onMouseMove);
+    heroEl.addEventListener('mouseleave', onMouseLeave);
+    heroEl.addEventListener('touchstart', onTouchStart, { passive: true });
+    heroEl.addEventListener('touchmove', onTouchMove, { passive: true });
+    heroEl.addEventListener('touchend', onTouchEnd);
 
     let rafId = 0;
-    const startTime = performance.now();
-    const render = (now: number) => {
-      const elapsed = (now - startTime) * 0.001;
-      const s = stateRef.current;
+    if (!prefersReducedMotion) {
+      const startTime = performance.now();
+      const render = (now: number) => {
+        const elapsed = (now - startTime) * 0.001;
+        const s = shaderStateRef.current;
 
-      s.mouseX += (s.targetX - s.mouseX) * 0.12;
-      s.mouseY += (s.targetY - s.mouseY) * 0.12;
-      s.hover += (s.targetHover - s.hover) * 0.08;
+        s.mouseX += (s.targetX - s.mouseX) * 0.12;
+        s.mouseY += (s.targetY - s.mouseY) * 0.12;
+        s.hover += (s.targetHover - s.hover) * 0.08;
 
-      gl.uniform2f(uResolution, canvas.width, canvas.height);
-      gl.uniform2f(uTexResolution, texW, texH);
-      gl.uniform2f(uMouse, s.mouseX, s.mouseY);
-      gl.uniform1f(uHover, s.hover);
-      gl.uniform1f(uRadius, s.radius);
-      gl.uniform1f(uStrength, s.strength);
-      gl.uniform1f(uTime, elapsed);
-      gl.uniform1i(uMode, s.mode);
+        gl.uniform2f(uResolution, canvas.width, canvas.height);
+        gl.uniform2f(uTexResolution, texW, texH);
+        gl.uniform2f(uMouse, s.mouseX, s.mouseY);
+        gl.uniform1f(uHover, s.hover);
+        gl.uniform1f(uRadius, s.radius);
+        gl.uniform1f(uStrength, s.strength);
+        gl.uniform1f(uTime, elapsed);
+        gl.uniform1i(uMode, s.mode);
 
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        rafId = requestAnimationFrame(render);
+      };
       rafId = requestAnimationFrame(render);
-    };
-    rafId = requestAnimationFrame(render);
+    }
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      const s = shaderStateRef.current;
+      if (s.idleTimer !== null) {
+        window.clearTimeout(s.idleTimer);
+        s.idleTimer = null;
+      }
+      s.uploadTexture = null;
       window.removeEventListener('resize', resize);
-      canvas.removeEventListener('mousemove', onMouseMove);
-      canvas.removeEventListener('mouseleave', onMouseLeave);
-      canvas.removeEventListener('touchstart', onTouchStart);
-      canvas.removeEventListener('touchmove', onTouchMove);
-      canvas.removeEventListener('touchend', onTouchEnd);
+      heroEl.removeEventListener('mousemove', onMouseMove);
+      heroEl.removeEventListener('mouseleave', onMouseLeave);
+      heroEl.removeEventListener('touchstart', onTouchStart);
+      heroEl.removeEventListener('touchmove', onTouchMove);
+      heroEl.removeEventListener('touchend', onTouchEnd);
+      gl.deleteTexture(texture);
+      gl.deleteBuffer(posBuffer);
+      gl.deleteProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
     };
   }, []);
 
-  // Scroll-linked person image: moves to left-center and transitions from B&W to color
-  useEffect(() => {
-    const updatePersonOnScroll = () => {
-      const personImg = personRef.current;
-      if (!personImg) return;
-      const maxScroll = window.innerHeight || 1;
-      const progress = Math.min(Math.max(window.scrollY / maxScroll, 0), 1);
-      const shiftX = -progress * (window.innerWidth * 0.26);
-      const imgHeight = personImg.offsetHeight || window.innerHeight * 0.65;
-      const shiftY = -progress * ((window.innerHeight - imgHeight) * 0.5);
-      const scale = 1 - progress * 0.14;
-      personImg.style.transform = `translate(calc(-50% + ${shiftX}px), ${shiftY}px) scale(${scale})`;
-      personImg.style.filter = `grayscale(${1 - progress}) saturate(${1 + progress * 0.3})`;
-    };
-
-    window.addEventListener('scroll', updatePersonOnScroll, { passive: true });
-    window.addEventListener('resize', updatePersonOnScroll, { passive: true });
-    updatePersonOnScroll();
-
-    return () => {
-      window.removeEventListener('scroll', updatePersonOnScroll);
-      window.removeEventListener('resize', updatePersonOnScroll);
-    };
-  }, []);
-
-  // Self Intro Section: 2-stage GSAP ScrollTrigger animation
-  // Stage 1: "Hi, I am Nitharshana Devi" rises & slides into view
-  // Stage 2: On next scroll, the heading shrinks and moves up, revealing the bio paragraph
+  // All GSAP & ScrollTrigger animations in a single scoped useGSAP block
   useGSAP(
     () => {
       const mm = gsap.matchMedia();
+
       mm.add('(prefers-reduced-motion: no-preference)', () => {
-        const tl = gsap.timeline({
+        // 1. Header fade in on load
+        gsap.from('.site-header', {
+          opacity: 0,
+          y: -12,
+          duration: 0.8,
+          ease: 'power3.out',
+          clearProps: 'transform',
+        });
+
+        // 2. Top gradient scroll progress bar (scrubbed 0 -> 1)
+        gsap.fromTo(
+          '.scroll-progress-bar',
+          { scaleX: 0 },
+          {
+            scaleX: 1,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: containerRef.current,
+              start: 'top top',
+              end: 'bottom bottom',
+              scrub: true,
+            },
+          }
+        );
+
+        // 3. Hero load stagger (badge, greeting, name, paragraph, buttons)
+        gsap.from('.hero-stagger', {
+          y: 28,
+          opacity: 0,
+          duration: 0.85,
+          stagger: 0.12,
+          ease: 'power3.out',
+          clearProps: 'transform',
+        });
+
+        // 4. Hero scroll-scrubbed parallax: photo shifts left, scales to 0.9, grayscale -> full color
+        const heroTl = gsap.timeline({
           scrollTrigger: {
-            trigger: '#heroTitleSection',
-            start: 'top 70%',
-            end: 'bottom 20%',
-            scrub: 0.6,
+            trigger: '#hero',
+            start: 'top top',
+            end: 'bottom top',
+            scrub: true,
           },
         });
 
-        // Stage 1: Reveal "Nitharshana" (rise up) and "Devi" (slide from right)
-        tl.fromTo(
-          '#nitharshanaText',
-          { yPercent: 100, opacity: 0 },
-          { yPercent: 0, opacity: 1, duration: 0.3, ease: 'power3.out' }
-        )
+        heroTl
           .fromTo(
-            '#deviText',
-            { x: 90, opacity: 0 },
-            { x: 0, opacity: 1, duration: 0.3, ease: 'power3.out' },
-            '-=0.22'
-          )
-          // Stage 2: Shrink heading and move it up to make room for the self-intro paragraph
-          .to('#heroHeadingWrap', {
-            scale: 0.56,
-            y: -56,
-            transformOrigin: 'left top',
-            duration: 0.45,
-            ease: 'power2.inOut',
-          })
-          // Reveal self-intro paragraph and highlight skill badges
-          .fromTo(
-            '#bioParagraph',
-            { y: 30, opacity: 0 },
-            { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' },
-            '-=0.25'
+            '#hero-photo',
+            { xPercent: 0, scale: 1, filter: 'grayscale(1)' },
+            {
+              xPercent: -12,
+              scale: 0.9,
+              filter: 'grayscale(0)',
+              ease: 'none',
+            },
+            0
           )
           .fromTo(
-            '.skill-highlight',
-            { y: 8, opacity: 0.5 },
-            { y: 0, opacity: 1, stagger: 0.05, duration: 0.3, ease: 'power2.out' },
-            '-=0.2'
+            '#hero-text',
+            { opacity: 1, yPercent: 0 },
+            {
+              opacity: 0,
+              yPercent: -30,
+              ease: 'none',
+            },
+            0
           );
+
+        // 5. About word-by-word scroll-scrubbed color reveal (zinc-300 -> zinc-900)
+        gsap.fromTo(
+          '.about-word',
+          { color: '#d4d4d8' },
+          {
+            color: '#18181b',
+            stagger: 0.1,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: '#about-statement',
+              start: 'top 80%',
+              end: 'bottom 45%',
+              scrub: true,
+            },
+          }
+        );
+
+        // 6. About blurred indigo circle parallax (speed 0.4)
+        gsap.fromTo(
+          '#about-orb',
+          { yPercent: -20 },
+          {
+            yPercent: 20,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: '#about',
+              start: 'top bottom',
+              end: 'bottom top',
+              scrub: true,
+            },
+          }
+        );
+
+        // 7. Skills rows fade up in order from top to bottom (y 50 -> 0)
+        gsap.from('.skill-row', {
+          y: 50,
+          opacity: 0,
+          duration: 0.65,
+          stagger: 0.1,
+          ease: 'power3.out',
+          clearProps: 'transform',
+          scrollTrigger: {
+            trigger: '#skills-list',
+            start: 'top 85%',
+            once: true,
+          },
+        });
+
+        // 8. Experience block fades up on scroll
+        gsap.from('.experience-block', {
+          y: 40,
+          opacity: 0,
+          duration: 0.9,
+          ease: 'power3.out',
+          clearProps: 'transform',
+          scrollTrigger: {
+            trigger: '#experience-content',
+            start: 'top 85%',
+            once: true,
+          },
+        });
+
+        // 9. Projects: screenshot vertical parallax (0.1) + text column fade up
+        gsap.utils.toArray<HTMLElement>('.project-row').forEach((row) => {
+          const imgWrap = row.querySelector<HTMLElement>('[data-parallax-img]');
+          if (imgWrap) {
+            gsap.fromTo(
+              imgWrap,
+              { yPercent: -5 },
+              {
+                yPercent: 5,
+                ease: 'none',
+                scrollTrigger: {
+                  trigger: row,
+                  start: 'top bottom',
+                  end: 'bottom top',
+                  scrub: true,
+                },
+              }
+            );
+          }
+
+          const textCol = row.querySelector<HTMLElement>('.project-text');
+          if (textCol) {
+            gsap.from(textCol, {
+              y: 40,
+              opacity: 0,
+              duration: 0.85,
+              ease: 'power3.out',
+              clearProps: 'transform',
+              scrollTrigger: {
+                trigger: row,
+                start: 'top 85%',
+                once: true,
+              },
+            });
+          }
+        });
+
+        // 10. Education rows & achievement fade up on scroll
+        gsap.from('.education-row', {
+          y: 40,
+          opacity: 0,
+          duration: 0.65,
+          stagger: 0.1,
+          ease: 'power3.out',
+          clearProps: 'transform',
+          scrollTrigger: {
+            trigger: '#education-list',
+            start: 'top 85%',
+            once: true,
+          },
+        });
+
+        // 11. Contact background outlined name strong parallax (speed 0.5)
+        gsap.fromTo(
+          '#contact-watermark',
+          { yPercent: -25 },
+          {
+            yPercent: 25,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: '#contact',
+              start: 'top bottom',
+              end: 'bottom top',
+              scrub: true,
+            },
+          }
+        );
+
+        // 12. Contact content (label, email, links) fade up on scroll
+        gsap.from('.contact-reveal', {
+          y: 32,
+          opacity: 0,
+          duration: 0.8,
+          stagger: 0.1,
+          ease: 'power3.out',
+          clearProps: 'transform',
+          scrollTrigger: {
+            trigger: '#contact',
+            start: 'top 85%',
+            once: true,
+          },
+        });
       });
+
+      return () => mm.revert();
     },
     { scope: containerRef }
   );
 
-  const handleUploadChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleNavClick = (href: string) => {
+    setMobileMenuOpen(false);
+    const target = document.querySelector<HTMLElement>(href);
+    if (!target) return;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
+  };
+
+  const handleUploadChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
       const img = new Image();
       img.onload = () => {
-        stateRef.current.uploadTexture?.(img, img.naturalWidth, img.naturalHeight);
+        shaderStateRef.current.uploadTexture?.(img, img.naturalWidth, img.naturalHeight);
         showToast(`Loaded ${file.name}`);
       };
       img.onerror = () => showToast('Could not load that image.');
       img.src = String(ev.target?.result ?? '');
     };
     reader.readAsDataURL(file);
+    event.target.value = '';
   };
 
   return (
-    <div ref={containerRef} className="relative w-screen overflow-x-hidden select-none bg-[#fafafa]">
-      {/* Full-viewport WebGL Canvas + Person */}
-      <div className="relative w-screen h-screen overflow-hidden">
-        <canvas ref={canvasRef} id="gl-canvas" />
-        <img
-          ref={personRef}
-          id="personImg"
-          src="/images/self/person.png"
-          alt="Nitharshana Devi S"
-          className="pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 z-10 h-[calc(60vh+5px)] sm:h-[calc(72vh+5px)] w-auto object-contain select-none will-change-transform"
-        />
-      </div>
-
-      {/* Right-side centered 2-stage GSAP scroll section */}
-      <section
-        id="heroTitleSection"
-        className="relative z-20 w-full min-h-screen py-16 px-6 flex items-center justify-center md:justify-end md:pr-[6vw] bg-transparent overflow-hidden"
-      >
-        <div className="w-full md:w-[54vw] max-w-2xl text-center md:text-left">
-          <div id="heroHeadingWrap" className="will-change-transform">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50/80 px-3 py-1 text-xs font-semibold text-indigo-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-600" />
-              Frontend Developer · React &amp; TypeScript
-            </div>
-            <p className="text-sm sm:text-base font-semibold tracking-widest uppercase text-indigo-600 mb-2">
-              Hi, I am
-            </p>
-            <h1
-              style={{ fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" }}
-              className="flex flex-wrap items-baseline gap-x-3 sm:gap-x-4 text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.08]"
-            >
-              <span className="inline-block overflow-hidden py-2">
-                <span id="nitharshanaText" className="inline-block text-zinc-900">
-                  Nitharshana
-                </span>
-              </span>
-              <span id="deviText" className="inline-block py-2 text-indigo-600">
-                Devi
-              </span>
-            </h1>
-          </div>
-
-          <p
-            id="bioParagraph"
-            className="mt-2 text-base sm:text-lg md:text-xl leading-relaxed text-zinc-600 font-normal"
-          >
-            Experienced in building{' '}
-            <span className="skill-highlight inline-block font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded-md">
-              React
-            </span>{' '}
-            and{' '}
-            <span className="skill-highlight inline-block font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded-md">
-              TypeScript
-            </span>{' '}
-            interfaces,{' '}
-            <span className="skill-highlight inline-block font-semibold text-zinc-900 underline decoration-indigo-400 decoration-2 underline-offset-4">
-              reusable UI components
-            </span>
-            ,{' '}
-            <span className="skill-highlight inline-block font-semibold text-zinc-900 underline decoration-rose-400 decoration-2 underline-offset-4">
-              responsive layouts
-            </span>
-            ,{' '}
-            <span className="skill-highlight inline-block font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded-md">
-              REST API integration
-            </span>
-            , and{' '}
-            <span className="skill-highlight inline-block font-semibold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded-md">
-              role-based module/permission interfaces
-            </span>
-            . Interested in developing maintainable, user-friendly frontend applications and
-            collaborating with backend teams.
-          </p>
-        </div>
-      </section>
-
-      {/* Subtle top-left badge */}
-      <div className="pointer-events-none fixed top-4 left-4 sm:top-5 sm:left-6 z-20 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white/80 backdrop-blur-md border border-zinc-200/80 shadow-sm">
-        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        <span className="text-xs sm:text-sm font-medium text-zinc-800 tracking-tight">
-          Move cursor across the banner
-        </span>
-      </div>
-
-      {/* Upload status toast */}
+    <div ref={containerRef} className="relative min-h-screen w-full bg-[#fafafa] text-zinc-900">
+      {/* Top scroll progress indicator (indigo to rose) */}
       <div
-        className={`pointer-events-none fixed top-4 right-4 sm:top-5 sm:right-6 z-30 transition-all duration-300 px-3.5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-medium shadow-lg ${
-          toastMsg ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2'
+        aria-hidden="true"
+        className="scroll-progress-bar fixed inset-x-0 top-0 z-50 h-[2px] origin-left bg-gradient-to-r from-indigo-600 via-indigo-500 to-rose-500 will-change-transform"
+        style={{ transform: 'scaleX(0)' }}
+      />
+
+      {/* 1. NAVIGATION (fixed header) */}
+      <header
+        className={`site-header fixed inset-x-0 top-0 z-40 transition-colors duration-300 ${
+          isScrolled || mobileMenuOpen
+            ? 'border-b border-zinc-200 bg-white/85 backdrop-blur-md'
+            : 'border-b border-transparent bg-transparent'
         }`}
       >
-        {toastMsg ?? 'Banner loaded'}
-      </div>
-
-      {/* Floating Bottom Toolbar */}
-      <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-20 w-[94vw] max-w-4xl">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white/85 backdrop-blur-xl border border-zinc-200/90 shadow-[0_8px_30px_rgba(0,0,0,0.08)]">
-          <div
-            className="flex items-center p-1 rounded-xl bg-zinc-100/90 border border-zinc-200/60 w-full md:w-auto justify-between md:justify-start"
-            role="group"
-            aria-label="Distortion Mode"
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-10">
+          {/* Left: First name with indigo full stop */}
+          <a
+            href="#hero"
+            onClick={(e) => {
+              e.preventDefault();
+              handleNavClick('#hero');
+            }}
+            className="font-display text-lg font-extrabold tracking-tight text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
           >
-            {(
-              [
-                { id: 0, label: 'Concave (Pinch In)' },
-                { id: 1, label: 'Convex (Liquid Bulge)' },
-                { id: 2, label: 'Liquid Ripple' },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setMode(item.id)}
-                className={`flex-1 md:flex-none px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 whitespace-nowrap cursor-pointer ${
-                  mode === item.id
-                    ? 'bg-white text-zinc-900 shadow-sm'
-                    : 'text-zinc-500 hover:text-zinc-900'
-                }`}
+            {PROFILE.firstName}
+            <span className="text-indigo-600">.</span>
+          </a>
+
+          {/* Centre: Desktop navigation links */}
+          <nav aria-label="Primary navigation" className="hidden items-center gap-7 md:flex">
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleNavClick(link.href);
+                }}
+                className="text-sm font-medium text-zinc-600 transition-colors duration-200 hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
               >
-                {item.label}
-              </button>
+                {link.label}
+              </a>
             ))}
-          </div>
+          </nav>
 
-          <div className="flex items-center gap-4 sm:gap-5 w-full md:w-auto justify-center">
-            <label className="flex items-center gap-2 text-xs font-medium text-zinc-600 whitespace-nowrap">
-              <span>Radius</span>
-              <input
-                type="range"
-                min="0.12"
-                max="0.55"
-                step="0.01"
-                value={radius}
-                onChange={(e) => setRadius(parseFloat(e.target.value))}
-                className="w-20 sm:w-24"
-              />
-              <span className="w-8 text-right tabular-nums text-zinc-400">
-                {radius.toFixed(2)}
-              </span>
-            </label>
+          {/* Right: Hire me CTA + Mobile menu toggle */}
+          <div className="flex items-center gap-3">
+            <a
+              href={`mailto:${PROFILE.email}`}
+              className="inline-flex items-center rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white transition-colors duration-200 hover:bg-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            >
+              Hire me
+            </a>
 
-            <label className="flex items-center gap-2 text-xs font-medium text-zinc-600 whitespace-nowrap">
-              <span>Strength</span>
-              <input
-                type="range"
-                min="0.1"
-                max="1.6"
-                step="0.02"
-                value={strength}
-                onChange={(e) => setStrength(parseFloat(e.target.value))}
-                className="w-20 sm:w-24"
-              />
-              <span className="w-8 text-right tabular-nums text-zinc-400">
-                {strength.toFixed(2)}
-              </span>
-            </label>
-          </div>
-
-          <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleUploadChange}
-              className="hidden"
-            />
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 active:scale-[0.98] text-white text-xs font-medium transition-all shadow-sm whitespace-nowrap cursor-pointer"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-menu"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-zinc-900 transition-colors hover:bg-zinc-200/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 md:hidden cursor-pointer"
             >
-              <Upload className="w-3.5 h-3.5" />
-              Upload Banner
+              {mobileMenuOpen ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>
-      </div>
+
+        {/* Mobile navigation drawer */}
+        {mobileMenuOpen ? (
+          <nav
+            id="mobile-nav-menu"
+            aria-label="Mobile navigation"
+            className="border-t border-zinc-200 bg-white/95 px-6 py-4 backdrop-blur-md md:hidden"
+          >
+            <ul className="flex flex-col divide-y divide-zinc-200">
+              {NAV_LINKS.map((link) => (
+                <li key={link.href}>
+                  <a
+                    href={link.href}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleNavClick(link.href);
+                    }}
+                    className="block py-3 text-base font-medium text-zinc-800 transition-colors hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
+      </header>
+
+      <main>
+        {/* 2. HERO (full viewport height) */}
+        <section
+          ref={heroSectionRef}
+          id="hero"
+          aria-labelledby="hero-heading"
+          className="relative flex min-h-[100svh] w-full flex-col justify-between overflow-hidden bg-[#fafafa]"
+        >
+          {/* Full-screen WebGL Canvas */}
+          <div className="absolute inset-0 z-0" aria-hidden="true">
+            <canvas ref={canvasRef} id="gl-canvas" />
+            {/* Soft directional readability wash so hero typography stays high-contrast without boxes */}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#fafafa]/85 via-[#fafafa]/55 to-transparent md:bg-gradient-to-l md:from-[#fafafa]/90 md:via-[#fafafa]/60 md:to-transparent" />
+          </div>
+
+          {/* Foreground: Portrait centred at the bottom, grayscale at rest */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center">
+            <img
+              id="hero-photo"
+              src={PROFILE.portraitImage}
+              alt={PROFILE.fullName}
+              className="h-[46svh] w-auto origin-bottom object-contain object-bottom will-change-transform sm:h-[52svh] md:h-[66svh] lg:h-[74svh]"
+              style={{ filter: 'grayscale(1)' }}
+            />
+          </div>
+
+          {/* Foreground: Hero text (centred above photo on mobile, right-aligned on desktop) */}
+          <div className="relative z-20 mx-auto flex w-full max-w-7xl flex-1 items-start justify-center px-6 pt-24 pb-6 md:items-center md:justify-end md:pb-20 lg:px-10">
+            <div
+              id="hero-text"
+              className="max-w-lg text-center will-change-transform md:max-w-sm md:text-left lg:max-w-md xl:max-w-lg"
+            >
+              <div className="hero-stagger inline-flex items-center rounded-full border border-zinc-200 bg-white/85 px-3.5 py-1.5 text-xs font-medium text-zinc-700 backdrop-blur-sm">
+                {PROFILE.badge}
+              </div>
+
+              <p className="hero-stagger mt-5 text-xs font-semibold uppercase tracking-[0.3em] text-indigo-600">
+                {PROFILE.greeting}
+              </p>
+
+              <h1
+                id="hero-heading"
+                className="hero-stagger font-display mt-3 text-4xl font-extrabold leading-[1.03] tracking-tight sm:text-5xl lg:text-6xl xl:text-7xl"
+              >
+                <span className="block text-zinc-900">{PROFILE.firstName}</span>
+                <span className="block text-indigo-600">{PROFILE.lastName}</span>
+              </h1>
+
+              <p className="hero-stagger mt-5 text-base leading-relaxed text-zinc-600 sm:text-lg">
+                {PROFILE.heroSummary}
+              </p>
+
+              <div className="hero-stagger mt-7 flex flex-wrap items-center justify-center gap-3 md:justify-start">
+                <a
+                  href="#projects"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleNavClick('#projects');
+                  }}
+                  className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-6 py-3 text-sm font-semibold text-white transition-colors duration-200 hover:bg-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                >
+                  View projects
+                  <ArrowDownRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+                <a
+                  href="#contact"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleNavClick('#contact');
+                  }}
+                  className="inline-flex items-center rounded-full border border-zinc-900 bg-white/75 px-6 py-3 text-sm font-semibold text-zinc-900 backdrop-blur-sm transition-colors duration-200 hover:border-indigo-600 hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                >
+                  Contact me
+                </a>
+              </div>
+            </div>
+          </div>
+
+          {/* Upload confirmation toast */}
+          <div
+            role="status"
+            aria-live="polite"
+            className={`pointer-events-none fixed right-6 top-20 z-50 rounded-full bg-zinc-900 px-4 py-2 text-xs font-medium text-white shadow-sm transition-all duration-300 ${
+              toastMsg ? 'translate-y-0 opacity-100' : '-translate-y-2 opacity-0'
+            }`}
+          >
+            {toastMsg}
+          </div>
+
+          {/* Bottom WebGL control bar */}
+          <div className="relative z-30 mx-auto w-full max-w-5xl px-4 pb-4 sm:px-6 sm:pb-6">
+            <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-zinc-200/90 bg-white/85 px-4 py-2.5 backdrop-blur-md md:flex-row">
+              {/* Distortion mode selector */}
+              <div
+                role="group"
+                aria-label="Banner distortion mode"
+                className="flex w-full items-center gap-1 md:w-auto"
+              >
+                {DISTORTION_MODES.map((item) => {
+                  const isActive = mode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setMode(item.id)}
+                      aria-pressed={isActive}
+                      className={`flex-1 rounded-full px-3 py-1.5 text-xs font-medium transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 md:flex-none cursor-pointer ${
+                        isActive
+                          ? 'bg-zinc-900 text-white'
+                          : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Sliders */}
+              <div className="flex w-full flex-wrap items-center justify-center gap-5 md:w-auto">
+                <label className="flex items-center gap-2.5 text-xs font-medium text-zinc-600">
+                  <span>Radius</span>
+                  <input
+                    type="range"
+                    min="0.12"
+                    max="0.55"
+                    step="0.01"
+                    value={radius}
+                    onChange={(e) => setRadius(parseFloat(e.target.value))}
+                    className="shader-slider w-20 sm:w-24"
+                  />
+                  <span className="w-8 text-right font-mono text-[11px] tabular-nums text-zinc-500">
+                    {radius.toFixed(2)}
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-2.5 text-xs font-medium text-zinc-600">
+                  <span>Strength</span>
+                  <input
+                    type="range"
+                    min="0.1"
+                    max="1.6"
+                    step="0.02"
+                    value={strength}
+                    onChange={(e) => setStrength(parseFloat(e.target.value))}
+                    className="shader-slider w-20 sm:w-24"
+                  />
+                  <span className="w-8 text-right font-mono text-[11px] tabular-nums text-zinc-500">
+                    {strength.toFixed(2)}
+                  </span>
+                </label>
+              </div>
+
+              {/* Upload Banner button */}
+              <div className="w-full md:w-auto">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleUploadChange}
+                  className="hidden"
+                  aria-label="Upload custom banner image"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-zinc-200 bg-white px-4 py-1.5 text-xs font-semibold text-zinc-900 transition-colors duration-200 hover:border-indigo-600 hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 md:w-auto cursor-pointer"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  Upload Banner
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. ABOUT */}
+        <section
+          id="about"
+          aria-labelledby="about-label"
+          className="relative overflow-hidden py-24 md:py-32"
+        >
+          {/* Soft indigo blurred circle in top-right corner, drifting at parallax speed 0.4 */}
+          <div
+            id="about-orb"
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-indigo-500/15 blur-3xl will-change-transform md:h-[28rem] md:w-[28rem]"
+          />
+
+          <div className="relative mx-auto max-w-6xl px-6 lg:px-10">
+            <SectionHeader id="about-label" label="ABOUT" />
+
+            <p
+              id="about-statement"
+              className="font-display mt-8 text-3xl font-bold leading-[1.22] tracking-tight text-zinc-900 md:text-5xl md:leading-[1.18]"
+            >
+              {aboutWords.map((word, idx) => (
+                <span key={`${word}-${idx}`} className="about-word inline">
+                  {word}
+                  {idx < aboutWords.length - 1 ? ' ' : ''}
+                </span>
+              ))}
+            </p>
+          </div>
+        </section>
+
+        {/* 4. SKILLS */}
+        <section
+          id="skills"
+          aria-labelledby="skills-heading"
+          className="border-t border-zinc-200 py-24 md:py-32"
+        >
+          <div className="mx-auto max-w-6xl px-6 lg:px-10">
+            <SectionHeader id="skills-heading" label="SKILLS" heading="Tools & technologies" />
+
+            <div id="skills-list" className="mt-14 divide-y divide-zinc-200 border-y border-zinc-200">
+              {SKILL_GROUPS.map((group) => (
+                <div
+                  key={group.category}
+                  className="skill-row grid grid-cols-1 gap-3 py-7 md:grid-cols-12 md:items-baseline md:gap-8 md:py-8"
+                >
+                  <h3 className="text-sm font-semibold tracking-tight text-zinc-900 md:col-span-4 md:text-base">
+                    {group.category}
+                  </h3>
+                  <p className="text-base leading-relaxed text-zinc-600 md:col-span-8">
+                    {group.items.join(' · ')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 5. EXPERIENCE */}
+        <section
+          id="experience"
+          aria-labelledby="experience-heading"
+          className="border-t border-zinc-200 py-24 md:py-32"
+        >
+          <div className="mx-auto max-w-6xl px-6 lg:px-10">
+            <SectionHeader id="experience-heading" label="EXPERIENCE" />
+
+            <div
+              id="experience-content"
+              className="experience-block mt-12 grid grid-cols-1 gap-10 md:grid-cols-12 md:gap-12"
+            >
+              {/* Left column: Period & Company */}
+              <div className="md:col-span-4">
+                <p className="text-sm font-semibold tracking-wide text-indigo-600">
+                  {EXPERIENCE.period}
+                </p>
+                <p className="mt-2 text-lg font-medium text-zinc-600">{EXPERIENCE.company}</p>
+              </div>
+
+              {/* Right column: Role & 6 highlights */}
+              <div className="md:col-span-8">
+                <h3 className="font-display text-3xl font-extrabold tracking-tight text-zinc-900 sm:text-4xl">
+                  {EXPERIENCE.role}
+                </h3>
+
+                <ul className="mt-8 space-y-5">
+                  {EXPERIENCE.highlights.map((point) => (
+                    <li
+                      key={point}
+                      className="border-l-2 border-indigo-200 pl-5 text-base leading-relaxed text-zinc-600 transition-colors duration-300 hover:border-indigo-600 hover:text-zinc-900"
+                    >
+                      {point}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. PROJECTS */}
+        <section
+          id="projects"
+          aria-labelledby="projects-heading"
+          className="border-t border-zinc-200 py-24 md:py-32"
+        >
+          <div className="mx-auto max-w-7xl px-6 lg:px-10">
+            <SectionHeader id="projects-heading" label="PROJECTS" heading="Selected work" />
+
+            <div className="mt-16 space-y-32 md:mt-20">
+              {PROJECTS.map((project, idx) => (
+                <ProjectCard key={project.index} project={project} reversed={idx % 2 === 1} />
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 7. EDUCATION & ACHIEVEMENT */}
+        <section
+          id="education"
+          aria-labelledby="education-heading"
+          className="border-t border-zinc-200 py-24 md:py-32"
+        >
+          <div className="mx-auto max-w-6xl px-6 lg:px-10">
+            <SectionHeader id="education-heading" label="EDUCATION" heading="Academic background" />
+
+            <div
+              id="education-list"
+              className="mt-14 divide-y divide-zinc-200 border-y border-zinc-200"
+            >
+              {EDUCATION.map((entry) => (
+                <div
+                  key={entry.period}
+                  className="education-row grid grid-cols-1 gap-3 py-8 md:grid-cols-12 md:items-baseline md:gap-8"
+                >
+                  <p className="font-mono text-sm font-medium text-zinc-500 md:col-span-3">
+                    {entry.period}
+                  </p>
+                  <div className="md:col-span-6">
+                    <h3 className="font-display text-lg font-bold tracking-tight text-zinc-900 sm:text-xl">
+                      {entry.degree}
+                    </h3>
+                    <p className="mt-1 text-base text-zinc-600">{entry.institution}</p>
+                  </div>
+                  <p className="text-sm font-semibold text-indigo-600 md:col-span-3 md:text-right">
+                    {entry.grade}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <p className="education-row mt-10 max-w-3xl text-base leading-relaxed text-zinc-600">
+              <strong className="font-semibold text-zinc-900">{ACHIEVEMENT.title}</strong>{' '}
+              {ACHIEVEMENT.description}
+            </p>
+          </div>
+        </section>
+      </main>
+
+      {/* 8. CONTACT & FOOTER */}
+      <footer
+        id="contact"
+        aria-labelledby="contact-label"
+        className="relative overflow-hidden border-t border-zinc-200 py-24 md:py-32"
+      >
+        {/* Background outlined watermark drifting at parallax speed 0.5 */}
+        <div
+          id="contact-watermark"
+          aria-hidden="true"
+          className="stroke-watermark font-display pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 select-none whitespace-nowrap text-center text-[16vw] font-extrabold leading-none tracking-tight will-change-transform"
+        >
+          {PROFILE.watermark}
+        </div>
+
+        <div className="relative z-10 mx-auto max-w-6xl px-6 text-center lg:px-10">
+          <p
+            id="contact-label"
+            className="contact-reveal text-xs font-semibold uppercase tracking-[0.3em] text-indigo-600"
+          >
+            CONTACT
+          </p>
+
+          <div className="contact-reveal mt-6">
+            <a
+              href={`mailto:${PROFILE.email}`}
+              className="link-underline font-display break-all text-2xl font-extrabold tracking-tight text-zinc-900 transition-colors hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-4 sm:break-normal sm:text-4xl md:text-5xl"
+            >
+              {PROFILE.email}
+            </a>
+          </div>
+
+          <div className="contact-reveal mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
+            {PROFILE.contactLinks.map((link) => (
+              <a
+                key={link.label}
+                href={link.href}
+                target={link.external ? '_blank' : undefined}
+                rel={link.external ? 'noopener noreferrer' : undefined}
+                className="text-sm font-medium text-zinc-600 transition-colors duration-200 hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-4 sm:text-base"
+              >
+                {link.label}
+              </a>
+            ))}
+          </div>
+
+          <p className="mt-24 text-xs text-zinc-400 md:mt-32">
+            © {currentYear} {PROFILE.fullName}
+          </p>
+        </div>
+      </footer>
     </div>
   );
 }
