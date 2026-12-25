@@ -138,3 +138,32 @@ input[type="range"].shader-slider:focus-visible {
   outline-offset: 4px;
   border-radius: 9999px;
 }
+
+/* Hero Title Styles — adjust font-size here */
+.hero-title {
+  font-family: "Syne", "Inter", sans-serif;
+  font-weight: 900;
+  font-size: clamp(2.75rem, 6.2vw, 7.5rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+/* Noisy Gradient Card Effect */
+.noisy-gradient-card {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 18px 38px -14px rgba(15, 23, 42, 0.14);
+}
+.noisy-gradient-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.12;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.noisy-gradient-card:hover {
+  box-shadow: 0 24px 48px -12px rgba(79, 70, 229, 0.22);
+}
